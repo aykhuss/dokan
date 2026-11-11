@@ -4,16 +4,20 @@
 
 references = {
     ######### NNLOJET CODE
-    "Huss:2025iov": """
-@article{Huss:2025iov,
-    author = "Huss, A. and others",
-    title = "{NNLOJET: a parton-level event generator for jet cross sections at NNLO QCD accuracy}",
+    "NNLOJET:2025rno": """
+@article{NNLOJET:2025rno,
+    author = "Huss, Alexander and others",
+    collaboration = "NNLOJET",
+    title = "{NNLOJET: A parton-level event generator for jet cross sections at NNLO QCD accuracy}",
     eprint = "2503.22804",
     archivePrefix = "arXiv",
     primaryClass = "hep-ph",
     reportNumber = "CERN-TH-2025-012, IPPP/25/09, ZU-TH 11/25",
-    month = "3",
-    year = "2025"
+    doi = "10.21468/SciPostPhysCodeb.69",
+    journal = "SciPost Phys. Codeb.",
+    volume = "69",
+    pages = "1",
+    year = "2026"
 }
 """,
     ######### ANTEANNA SUBTRACTION
@@ -440,7 +444,7 @@ references = {
 """,
     "Chen:2019zmr": """
 @article{Chen:2019zmr,
-    author = {Chen, Xuan and Gehrmann, Thomas and Glover, Nigel and H\"ofer, Marius and Huss, Alexander},
+    author = {Chen, Xuan and Gehrmann, Thomas and Glover, Nigel and H\\"ofer, Marius and Huss, Alexander},
     title = "{Isolated photon and photon+jet production at NNLO QCD accuracy}",
     eprint = "1904.01044",
     archivePrefix = "arXiv",
@@ -545,9 +549,24 @@ references = {
     year = "2022"
 }
 """,
+    "Gehrmann:2022cih": """
+@article{Gehrmann:2022cih,
+    author = {Gehrmann, Thomas and Sch{\\"u}rmann, Robin},
+    title = "{Photon fragmentation in the antenna subtraction formalism}",
+    eprint = "2201.06982",
+    archivePrefix = "arXiv",
+    primaryClass = "hep-ph",
+    reportNumber = "ZU-TH 01/22",
+    doi = "10.1007/JHEP04(2022)031",
+    journal = "JHEP",
+    volume = "04",
+    pages = "031",
+    year = "2022"
+}
+""",
     "Chen:2022gpk": """
 @article{Chen:2022gpk,
-    author = {Chen, X. and Gehrmann, T. and Glover, E. W. N. and H\"ofer, M. and Huss, A. and Sch\"urmann, R.},
+    author = {Chen, X. and Gehrmann, T. and Glover, E. W. N. and H\\"ofer, M. and Huss, A. and Sch\\"urmann, R.},
     title = "{Single photon production at hadron colliders at NNLO QCD with realistic photon isolation}",
     eprint = "2205.01516",
     archivePrefix = "arXiv",
@@ -748,7 +767,7 @@ references = {
     "Gehrmann:2011aa": """
 @article{Gehrmann:2011aa,
     author = "Gehrmann, T. and Jaquier, M. and Glover, E. W. N. and Koukoutsakis, A.",
-    title = "{Two-Loop QCD Corrections to the Helicity Amplitudes for $H \to$ 3 partons}",
+    title = "{Two-Loop QCD Corrections to the Helicity Amplitudes for $H \\to$ 3 partons}",
     eprint = "1112.3554",
     archivePrefix = "arXiv",
     primaryClass = "hep-ph",

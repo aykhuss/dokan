@@ -34,6 +34,8 @@ FF_antennae = [
 IF_antennae = ["Daleo:2006xa", "Daleo:2009yj"]
 II_antennae = ["Daleo:2006xa", "Boughezal:2010mc", "Gehrmann:2011wi", "Gehrmann-DeRidder:2012too"]
 IF_II_antennae = list(dict.fromkeys(IF_antennae + II_antennae))  # remove duplicate NLO antenna reference
+# > added to every process including the photon-fragmentation contribution (`<proc>_frag`)
+photon_fragmentation = ["Gehrmann:2022cih"]
 
 procs = {
     "eeJJ": {
@@ -200,6 +202,12 @@ procs = {
         "AMPLITUDES": ["DelDuca:1999pa", "Signer:1995np", "Anastasiou:2002zn"],
         "EXTERNAL TOOLS": ["Buckley:2014ana"],
     },
+    "GJ_frag": {
+        "ORIGINAL CALCULATIONS": ["Chen:2019zmr", "Chen:2022gpk"],
+        "ANTENNA SUBTRACTION": [*FF_antennae, *IF_II_antennae, "Currie:2013vh", *photon_fragmentation],
+        "AMPLITUDES": ["DelDuca:1999pa", "Signer:1995np", "Anastasiou:2002zn"],
+        "EXTERNAL TOOLS": ["Buckley:2014ana"],
+    },
     "GG": {
         "ORIGINAL CALCULATIONS": ["Gehrmann:2020oec"],
         "ANTENNA SUBTRACTION": [*II_antennae, "Currie:2013vh", "Chen:2022clm"],
@@ -312,13 +320,27 @@ def make_bib(proc: str, destination: GenericPath) -> tuple[Path, Path]:
 
     upper_procs = {k.upper(): v for k, v in procs.items()}
 
+    # > photon-fragmentation variant `<proc>_frag` without a dedicated entry:
+    # > fall back to the base process (fragmentation references are added below)
+    is_frag: bool = upper_proc.endswith("_FRAG")
+    if is_frag and upper_proc not in upper_procs:
+        upper_proc = upper_proc.removesuffix("_FRAG")
+        upper_proc = upper_map_names.get(upper_proc, upper_proc)
+        upper_proc = upper_simplify_names.get(upper_proc, upper_proc)
+
     if upper_proc not in upper_procs:
         raise ValueError(f"make_bib: cannot recognise process {original_proc} [{upper_proc}]")
 
-    entry = upper_procs[upper_proc]
+    # > copy: never modify the global `procs`
+    entry = {type: list(refs) for type, refs in upper_procs[upper_proc].items()}
+
+    if is_frag:
+        entry["ANTENNA SUBTRACTION"] = list(
+            dict.fromkeys(entry["ANTENNA SUBTRACTION"] + photon_fragmentation)
+        )
 
     # > inject the NNLOJET code reference at the front
-    entry = {"NNLOJET": ["Huss:2025iov"]} | entry
+    entry = {"NNLOJET": ["NNLOJET:2025rno"]} | entry
 
     bibout: Path = dest_path / f"NNLOJET_references_{original_proc}.bib"
     bibtex: Path = dest_path / f"NNLOJET_references_{original_proc}.tex"
