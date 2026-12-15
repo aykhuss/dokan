@@ -394,10 +394,11 @@ def parse_log_file(log_file: GenericPath) -> dict:
     if iterations:
         last = iterations[-1]
         job_data["result"], job_data["error"] = last["result_acc"], last["error_acc"]
-        # > catch the case where the integral vanishes identically
-        if math.isnan(job_data["result"]) and all(it["result"] == it["error"] == 0.0 for it in iterations):
-            job_data["result"] = job_data["error"] = 0.0
         job_data["chi2dof"] = last["chi2dof"]
+        # > catch the case where the integral vanishes identically
+        # > (NNLOJET then prints chi2 as 0 or NaN, depending on the platform)
+        if math.isnan(job_data["result"]) and all(it["result"] == it["error"] == 0.0 for it in iterations):
+            job_data["result"] = job_data["error"] = job_data["chi2dof"] = 0.0
 
     return job_data
 
