@@ -46,6 +46,13 @@ _schema: dict = {
         "slurm_nretry": int,
         "slurm_retry_delay": float,
         "slurm_poll_time": float,
+        # --- HYPERQUEUE
+        "hyperqueue_id": int,
+        "hyperqueue_template": str,
+        "hyperqueue_ncores": int,
+        "hyperqueue_nretry": int,
+        "hyperqueue_retry_delay": float,
+        "hyperqueue_poll_time": float,
     },
     "ncall": int,
     "niter": int,

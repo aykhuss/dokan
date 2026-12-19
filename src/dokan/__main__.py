@@ -12,6 +12,7 @@ import multiprocessing
 import os
 import re
 import resource
+import shlex
 import shutil
 import signal
 import sys
@@ -38,6 +39,7 @@ from .db._loglevel import LogLevel
 from .db._sqla import Job, Log, Part
 from .entry import Entry
 from .exe import ExecutionMode, ExecutionPolicy, Executor, ExeData
+from .exe.hyperqueue import BATCH_SCRIPT
 from .monitor import Monitor
 from .nnlojet import check_PDF, dry_run, get_lumi
 from .order import Order
@@ -179,7 +181,11 @@ def _configure_cluster_settings(config: Config, console: Console) -> None:
 
     Existing retry settings (possibly hand-edited in config.json) are preserved.
     """
-    if config["exe"]["policy"] not in [ExecutionPolicy.HTCONDOR, ExecutionPolicy.SLURM]:
+    if config["exe"]["policy"] not in [
+        ExecutionPolicy.HTCONDOR,
+        ExecutionPolicy.SLURM,
+        ExecutionPolicy.HYPERQUEUE,
+    ]:
         return
     cluster: str = str(config["exe"]["policy"]).lower()
     max_runtime: float = config["run"]["job_max_runtime"]
@@ -269,6 +275,38 @@ def _configure_exe_template(config: Config, console: Console) -> None:
     with open(dst) as run_exe_template:
         console.print(Syntax(run_exe_template.read(), "shell", word_wrap=True))
     console.print("please edit this file to your needs")
+
+
+def _configure_hq_batch_script(config: Config, console: Console) -> None:
+    """Prompt for the number of nodes and write the Slurm batch script of the HyperQueue policy.
+
+    The script goes into the run folder; an existing copy keeps its other edits. It calls
+    this installation of `nnlojet-run` by its full path, so the job finds it without the
+    venv on `PATH`.
+    """
+    if config.path is None:
+        raise RuntimeError("_configure_hq_batch_script: no run path set")
+    dst: Path = config.path / BATCH_SCRIPT.name
+    script: str = (dst if dst.exists() else BATCH_SCRIPT).read_text()
+    found = re.search(r"^MAX_NODES=(\d+)", script, flags=re.M)
+    while True:
+        max_nodes: int = IntPrompt.ask(
+            "maximum number of nodes (extra nodes are added while runs are waiting)",
+            default=int(found.group(1)) if found else 1,
+        )
+        if max_nodes >= 1:
+            break
+        console.print("please enter a positive value")
+    console.print(f"[dim]max_nodes = {max_nodes!r}[/dim]")
+    script = re.sub(r"^MAX_NODES=\d+", lambda _: f"MAX_NODES={max_nodes}", script, flags=re.M)
+    # > `nnlojet-run` is installed next to the Python that runs dokan
+    nnlojet_run: Path = Path(sys.executable).parent / "nnlojet-run"
+    if nnlojet_run.is_file():
+        line: str = f"NNLOJET_RUN={shlex.quote(str(nnlojet_run))}"
+        script = re.sub(r"^NNLOJET_RUN=.*$", lambda _: line, script, flags=re.M)
+    dst.write_text(script)
+    console.print(f"Slurm batch script [italic]{dst.name}[/italic] written to the run folder")
+    console.print(f"to run on Slurm, from the run folder: sbatch {dst.name}")
 
 
 def main() -> None:
@@ -796,6 +834,8 @@ def main() -> None:
 
         # > executor templates
         _configure_exe_template(config, console)
+        if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+            _configure_hq_batch_script(config, console)
 
         config.write()
 

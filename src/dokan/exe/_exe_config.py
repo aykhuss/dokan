@@ -15,7 +15,8 @@ class ExecutionPolicy(IntEnum):
     LOCAL = 1
     HTCONDOR = 2
     SLURM = 3
-    # LSF = 4
+    HYPERQUEUE = 4
+    # LSF = 5
     # ...
 
     def __str__(self):

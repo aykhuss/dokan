@@ -1,0 +1,10 @@
+#!/bin/bash
+############
+# HyperQueue task template: one NNLOJET run per hq task
+# the hq task ID is the seed; hq writes stdout/stderr to job.s<seed>.out/.err
+############
+
+export OMP_NUM_THREADS=${ncores}
+export OMP_STACKSIZE=1024M
+
+exec ${exe} --run job.run --iseed $$HQ_TASK_ID

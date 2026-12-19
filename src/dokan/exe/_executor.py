@@ -138,7 +138,7 @@ class Executor(luigi.Task, metaclass=ABCMeta):
         Parameters
         ----------
         policy : ExecutionPolicy
-            The execution policy (LOCAL, HTCONDOR, SLURM).
+            The execution policy (LOCAL, HTCONDOR, SLURM, HYPERQUEUE).
 
         Returns
         -------
@@ -153,6 +153,7 @@ class Executor(luigi.Task, metaclass=ABCMeta):
         """
         # > local import to avoid cyclic dependence
         from .htcondor import HTCondorExec
+        from .hyperqueue import HyperQueueExec
         from .local import BatchLocalExec
         from .slurm import SlurmExec
 
@@ -163,6 +164,8 @@ class Executor(luigi.Task, metaclass=ABCMeta):
                 return HTCondorExec
             case ExecutionPolicy.SLURM:
                 return SlurmExec
+            case ExecutionPolicy.HYPERQUEUE:
+                return HyperQueueExec
             case _:
                 raise TypeError(f"invalid ExecutionPolicy: {policy!r}")
 

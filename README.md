@@ -87,7 +87,7 @@ nnlojet-run config my_run_dir
 ```
 
 ### 3. Submission
-Submit the run to your execution backend (Local, Slurm, HTCondor).
+Submit the run to your execution backend (Local, Slurm, HTCondor, HyperQueue).
 
 ```shell
 # Submit with defaults
@@ -99,6 +99,22 @@ nnlojet-run submit my_run_dir \
     --jobs-max-total 10 \
     --target-rel-acc 1e-2
 ```
+
+#### HyperQueue on Slurm clusters billed per node (e.g. CSCS)
+With the `hyperqueue` policy, dokan runs inside a Slurm job and sends its runs to a
+[HyperQueue](https://it4innovations.github.io/hyperqueue/) server in that job, so
+whole nodes are filled with single-core runs. HyperQueue adds 1-node jobs while runs
+are waiting (e.g. in production) and releases them when idle. The job resumes itself
+after the Slurm time limit. Requires `hq` in your `PATH`.
+
+```shell
+nnlojet-run config my_run_dir               # policy "hyperqueue"; asks the maximum number of nodes
+cd my_run_dir && sbatch hyperqueue.sbatch   # submit outside a uenv
+```
+`config` writes `hyperqueue.sbatch` into the run folder, with the number of nodes and its own
+full path, so a venv need not be active in the job. The script sets the Slurm account
+(`--account`) and the uenv (`--uenv`, `--view`); the job, its follow-up jobs and the extra
+nodes run inside that uenv. Edit these lines if yours differ.
 
 ### 4. Monitoring & Recovery
 Check the health of your run and recover from failures.
