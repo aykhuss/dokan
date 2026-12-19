@@ -104,7 +104,7 @@ nnlojet-run submit my_run_dir \
 With the `hyperqueue` policy, dokan runs inside a Slurm job and sends its runs to a
 [HyperQueue](https://it4innovations.github.io/hyperqueue/) server in that job, so
 whole nodes are filled with single-core runs. HyperQueue adds 1-node jobs while runs
-are waiting (e.g. in production) and releases them when idle. The job resumes itself
+for at least half a node are waiting (e.g. in production) and releases them when idle. The job resumes itself
 after the Slurm time limit. Requires `hq` in your `PATH`.
 
 ```shell

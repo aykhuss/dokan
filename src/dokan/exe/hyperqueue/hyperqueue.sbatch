@@ -11,8 +11,9 @@
 ############
 # dokan with HyperQueue (hq) in a Slurm job
 #  - an hq server and an hq worker run on this node; dokan sends its runs to hq
-#  - while runs are waiting, hq adds up to MAX_NODES-1 1-node jobs (same
-#    partition and account); an extra node leaves after 5 min without work
+#  - while runs for at least half a node are waiting, hq adds up to MAX_NODES-1
+#    1-node jobs (same partition and account); an extra node only gets runs that
+#    keep at least half of it busy, and leaves after 5 min without work
 #  - STOP_MARGIN before the time limit, dokan and hq stop; a follow-up job,
 #    queued at the start, resumes the run and is cancelled once dokan finishes
 #  - the whole job runs inside the uenv of the --uenv/--view lines (remove them if
@@ -66,7 +67,7 @@ if [ "$EXTRA_NODES" -gt 0 ] && ! hq alloc list | grep -q SLURM; then
   SBATCH_ARGS=("--partition=$SLURM_JOB_PARTITION")
   [ -n "${SLURM_JOB_ACCOUNT:-}" ] && SBATCH_ARGS+=("--account=$SLURM_JOB_ACCOUNT")
   hq alloc add slurm --name=dokan-hq --time-limit="${LEFT}s" --max-worker-count="$EXTRA_NODES" \
-    --backlog="$EXTRA_NODES" --on-server-lost=stop -- "${SBATCH_ARGS[@]}" ||
+    --backlog="$EXTRA_NODES" --min-utilization=0.5 --on-server-lost=stop -- "${SBATCH_ARGS[@]}" ||
     fail "hq alloc add failed"
 fi
 
