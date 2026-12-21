@@ -3,8 +3,8 @@
 implementation of the backend for ExecutionPolicy.HYPERQUEUE
 
 A batch is one HyperQueue (hq) job whose tasks are the NNLOJET runs, with the
-seeds as task IDs. The `hq` command must reach a running hq server (e.g. via
-`HQ_SERVER_DIR`).
+seeds as task IDs. The `hq` command reaches the run's hq server through
+`HQ_SERVER_DIR` (see `server.py`).
 """
 
 import json
@@ -17,9 +17,7 @@ from typing import NamedTuple
 from ..._types import GenericPath
 from ...db._loglevel import LogLevel
 from .._executor import Executor
-
-# > Slurm batch script that runs dokan with an hq server (copied to the run folder)
-BATCH_SCRIPT: Path = Path(__file__).parent.resolve() / "hyperqueue.sbatch"
+from . import server
 
 
 class HyperQueueTemplateFields(NamedTuple):
@@ -51,6 +49,12 @@ class HyperQueueExec(Executor):
     @staticmethod
     def templates() -> list[GenericPath]:
         return [Path(__file__).parent.resolve() / "hyperqueue.template"]
+
+    @classmethod
+    def check_template(cls, path: GenericPath) -> None:
+        """Raise ValueError if the template would not render or has unusable `#SBATCH` lines."""
+        super().check_template(path)
+        server.parse_template(path)
 
     @staticmethod
     def _active_count(stdout: str) -> int | None:

@@ -101,20 +101,23 @@ nnlojet-run submit my_run_dir \
 ```
 
 #### HyperQueue on Slurm clusters billed per node (e.g. CSCS)
-With the `hyperqueue` policy, dokan runs inside a Slurm job and sends its runs to a
-[HyperQueue](https://it4innovations.github.io/hyperqueue/) server in that job, so
-whole nodes are filled with single-core runs. HyperQueue adds 1-node jobs while runs
-for at least half a node are waiting (e.g. in production) and releases them when idle. The job resumes itself
-after the Slurm time limit. Requires `hq` in your `PATH`.
+With the `hyperqueue` policy, dokan sends its runs to a
+[HyperQueue](https://it4innovations.github.io/hyperqueue/) server, which fills whole
+nodes with single-core runs. Requires `hq` in your `PATH`.
 
 ```shell
-nnlojet-run config my_run_dir               # policy "hyperqueue"; asks the maximum number of nodes
-cd my_run_dir && sbatch hyperqueue.sbatch   # submit outside a uenv
+nnlojet-run config my_run_dir   # policy "hyperqueue"; asks the maximum number of nodes used at once
+nnlojet-run submit my_run_dir   # e.g. on a login node, inside tmux
 ```
-`config` writes `hyperqueue.sbatch` into the run folder, with the number of nodes and its own
-full path, so a venv need not be active in the job. The script sets the Slurm account
-(`--account`) and the uenv (`--uenv`, `--view`); the job, its follow-up jobs and the extra
-nodes run inside that uenv. Edit these lines if yours differ.
+- Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
+  `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
+  Edit these lines to your needs.
+- The first node is requested as soon as runs are waiting. More nodes, up to the maximum,
+  join while the waiting runs fill at least half of a node. Idle nodes are released after 5 minutes.
+- The HyperQueue server runs in `my_run_dir/hq` and keeps running when dokan stops,
+  so started runs continue and the next `submit` picks them up. dokan stops it when the
+  calculation is done. To stop it by hand and release all nodes:
+  `HQ_SERVER_DIR=my_run_dir/hq hq server stop`.
 
 ### 4. Monitoring & Recovery
 Check the health of your run and recover from failures.

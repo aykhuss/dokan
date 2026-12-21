@@ -1,8 +1,18 @@
 #!/bin/bash
 ############
-# HyperQueue task template: one NNLOJET run per hq task
-# the hq task ID is the seed; hq writes stdout/stderr to job.s<seed>.out/.err
+# HyperQueue template
+#  - #SBATCH lines: options of the 1-node Slurm jobs that hq requests for its nodes;
+#    --time is the time limit of each node, hq sets --nodes, --job-name, --output
+#    and --error itself
+#  - the rest: one NNLOJET run per hq task; the hq task ID is the seed and hq
+#    writes stdout/stderr to job.s<seed>.out/.err
 ############
+#SBATCH --account=uzh10
+#SBATCH --partition=normal
+#SBATCH --time=24:00:00
+#SBATCH --uenv=prgenv-gnu/26.9:v3
+#SBATCH --view=default
+#SBATCH --uenv-passthrough=ignore
 
 export OMP_NUM_THREADS=${ncores}
 export OMP_STACKSIZE=1024M

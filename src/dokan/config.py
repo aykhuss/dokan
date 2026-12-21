@@ -52,6 +52,7 @@ _schema: dict = {
             "hyperqueue_nretry": int,
             "hyperqueue_retry_delay": float,
             "hyperqueue_poll_time": float,
+            "hyperqueue_max_nodes": int,
         },
     },
     "run": {

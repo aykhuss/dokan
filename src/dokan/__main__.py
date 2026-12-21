@@ -12,7 +12,6 @@ import multiprocessing
 import os
 import re
 import resource
-import shlex
 import shutil
 import signal
 import sys
@@ -39,7 +38,7 @@ from .db._loglevel import LogLevel
 from .db._sqla import Job, Log, Part
 from .entry import Entry
 from .exe import ExecutionMode, ExecutionPolicy, Executor, ExeData
-from .exe.hyperqueue import BATCH_SCRIPT
+from .exe.hyperqueue import server as hq_server
 from .monitor import Monitor
 from .nnlojet import check_PDF, dry_run, get_lumi
 from .order import Order
@@ -277,36 +276,18 @@ def _configure_exe_template(config: Config, console: Console) -> None:
     console.print("please edit this file to your needs")
 
 
-def _configure_hq_batch_script(config: Config, console: Console) -> None:
-    """Prompt for the number of nodes and write the Slurm batch script of the HyperQueue policy.
-
-    The script goes into the run folder; an existing copy keeps its other edits. It calls
-    this installation of `nnlojet-run` by its full path, so the job finds it without the
-    venv on `PATH`.
-    """
-    if config.path is None:
-        raise RuntimeError("_configure_hq_batch_script: no run path set")
-    dst: Path = config.path / BATCH_SCRIPT.name
-    script: str = (dst if dst.exists() else BATCH_SCRIPT).read_text()
-    found = re.search(r"^MAX_NODES=(\d+)", script, flags=re.M)
+def _configure_hq_max_nodes(config: Config, console: Console) -> None:
+    """Prompt for the maximum number of nodes that the HyperQueue policy uses at once."""
+    settings: dict = config["exe"]["policy_settings"]
     while True:
         max_nodes: int = IntPrompt.ask(
-            "maximum number of nodes (extra nodes are added while runs are waiting)",
-            default=int(found.group(1)) if found else 1,
+            "maximum number of nodes used at once", default=settings.get("hyperqueue_max_nodes", 1)
         )
         if max_nodes >= 1:
             break
         console.print("please enter a positive value")
+    settings["hyperqueue_max_nodes"] = max_nodes
     console.print(f"[dim]max_nodes = {max_nodes!r}[/dim]")
-    script = re.sub(r"^MAX_NODES=\d+", lambda _: f"MAX_NODES={max_nodes}", script, flags=re.M)
-    # > `nnlojet-run` is installed next to the Python that runs dokan
-    nnlojet_run: Path = Path(sys.executable).parent / "nnlojet-run"
-    if nnlojet_run.is_file():
-        line: str = f"NNLOJET_RUN={shlex.quote(str(nnlojet_run))}"
-        script = re.sub(r"^NNLOJET_RUN=.*$", lambda _: line, script, flags=re.M)
-    dst.write_text(script)
-    console.print(f"Slurm batch script [italic]{dst.name}[/italic] written to the run folder")
-    console.print(f"to run on Slurm, from the run folder: sbatch {dst.name}")
 
 
 def main() -> None:
@@ -835,7 +816,7 @@ def main() -> None:
         # > executor templates
         _configure_exe_template(config, console)
         if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
-            _configure_hq_batch_script(config, console)
+            _configure_hq_max_nodes(config, console)
 
         config.write()
 
@@ -918,6 +899,16 @@ def main() -> None:
                         exe_cls.check_template(config.path / template)  # type: ignore[operator]
                     except ValueError as exc:
                         sys.exit(f"{policy_name} template {template}: {exc}")
+                if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+                    if shutil.which("hq") is None:
+                        sys.exit("hyperqueue: the hq command is not in PATH")
+                    _, node_time = hq_server.parse_template(config.path / template)  # type: ignore[operator]
+                    if config["run"]["job_max_runtime"] > node_time:
+                        sys.exit(
+                            f"hyperqueue: job_max_runtime ({config['run']['job_max_runtime']}s) is longer "
+                            + f"than the time limit of a node ({node_time}s, --time in {template}): "
+                            + "no run could start"
+                        )
             case "doctor":
                 # > no monitor needed for doctor
                 config["ui"]["monitor"] = False
@@ -1177,6 +1168,31 @@ def main() -> None:
         except ValueError as err:
             console.print(f"failed to increase RLIMIT_NOFILE: {err}")
 
+        # > HyperQueue: start or reuse the run's hq server and its node queues
+        if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+            hq_dir: Path = hq_server.server_dir(config.path)  # type: ignore[arg-type]
+            # > all hq calls (also in the executors) reach the run's server
+            os.environ["HQ_SERVER_DIR"] = str(hq_dir.absolute())
+            hq_template: Path = config.path / config["exe"]["policy_settings"]["hyperqueue_template"]  # type: ignore[operator]
+            sbatch_args, node_time = hq_server.parse_template(hq_template)
+            try:
+                started: bool = hq_server.start(config.path)  # type: ignore[arg-type]
+                differ: list[str] = hq_server.add_queues(
+                    sbatch_args, node_time, config["exe"]["policy_settings"]["hyperqueue_max_nodes"]
+                )
+            except RuntimeError as exc:
+                sys.exit(f"hyperqueue: {exc}")
+            console.print(f"hq server {'started' if started else 'running'} in {hq_dir}")
+            if differ:
+                console.print(
+                    f"[yellow]hq node queues {', '.join(differ)} keep their old settings: "
+                    + "stop the hq server (see below) and submit again to use the current ones[/yellow]"
+                )
+            console.print(
+                "it keeps running when dokan stops and stops when the calculation is done; "
+                + f"to stop it and release all nodes: HQ_SERVER_DIR={hq_dir.absolute()} hq server stop"
+            )
+
         # > actually submit the root task to run NNLOJET and spawn the monitor
         # > pass config since it changed w.r.t. db_init
         luigi_result = luigi.build(
@@ -1204,6 +1220,20 @@ def main() -> None:
         )  # 'WARNING', 'INFO', 'DEBUG''
         if not getattr(luigi_result, "scheduling_succeeded", True):
             console.print(luigi_result.summary_text)  # type: ignore[union-attr]
+
+        # > HyperQueue: release the nodes once the calculation is done
+        if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+            if db_init.clone(Entry, config=config, resurrect_jobs=resurrect_jobs).complete():
+                try:
+                    hq_server.stop(config.path)  # type: ignore[arg-type]
+                    console.print("hq server stopped, all nodes released")
+                except RuntimeError as exc:
+                    console.print(f"[red]{exc}[/red]")
+            else:
+                console.print(
+                    "calculation not done: the hq server keeps running; to stop it: "
+                    + f"HQ_SERVER_DIR={hq_dir.absolute()} hq server stop"
+                )
 
         # console.print("\n" + luigi_result.one_line_summary)
         # console.print(luigi_result.status)
