@@ -83,6 +83,32 @@ def parse_template(path: GenericPath) -> tuple[list[str], int]:
     return sbatch_args, time_limit
 
 
+def node_cpus(sbatch_args: list[str]) -> int:
+    """CPUs per node in the partition of the node jobs, as Slurm counts them (the smallest if they differ)."""
+    partition: str | None = None
+    tokens = iter(sbatch_args)
+    for token in tokens:
+        option, value = _split_option(token)
+        if option in ("--partition", "-p"):
+            partition = value if value is not None else next(tokens, None)
+    cmd: list[str] = ["sinfo", "--noheader", "--format=%P %c"]
+    if partition:
+        cmd.append(f"--partition={partition}")
+    try:
+        sinfo = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError as exc:
+        raise RuntimeError("cannot read the CPUs per node: sinfo not found") from exc
+    cpus: list[int] = []
+    for line in sinfo.stdout.splitlines():
+        fields = line.split()
+        # > without --partition: the default partition, marked with "*"
+        if len(fields) == 2 and (partition or fields[0].endswith("*")) and (m := re.match(r"\d+", fields[1])):
+            cpus.append(int(m.group()))
+    if sinfo.returncode != 0 or not cpus:
+        raise RuntimeError(f"cannot read the CPUs per node from sinfo:\n{sinfo.stdout}{sinfo.stderr}")
+    return min(cpus)
+
+
 def _hq(*args: str, timeout: float | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["hq", *args], capture_output=True, text=True, timeout=timeout)
 
@@ -142,16 +168,18 @@ def add_queues(sbatch_args: list[str], time_limit: int, max_nodes: int) -> list[
     queues: dict[str, dict] = {q["name"]: q for q in json.loads(alloc_list.stdout) if q.get("name")}
 
     differ: list[str] = []
-    for name, max_workers, extra in [
-        (QUEUE_FIRST, 1, []),
-        (QUEUE_MORE, max_nodes - 1, [f"--min-utilization={MIN_UTILIZATION}"]),
-    ]:
+    for name, max_workers in [(QUEUE_FIRST, 1), (QUEUE_MORE, max_nodes - 1)]:
         if name in queues:
             if _queue_differs(queues[name], sbatch_args, time_limit, max_workers):
                 differ.append(name)
             continue
         if max_workers < 1:
             continue
+        extra: list[str] = []
+        if name == QUEUE_MORE:
+            # > a queue learns the node size only from its own nodes: without --cpus,
+            # > min-utilization keeps this queue from ever starting its first node
+            extra = [f"--min-utilization={MIN_UTILIZATION}", f"--cpus={node_cpus(sbatch_args)}"]
         alloc_add = _hq(
             "alloc",
             "add",
