@@ -112,8 +112,9 @@ nnlojet-run submit my_run_dir   # e.g. on a login node, inside tmux
 - Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
   `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
   Edit these lines to your needs.
-- The first node is requested as soon as runs are waiting. More nodes, up to the maximum,
-  join while the waiting runs fill at least half of a node. Idle nodes are released after 5 minutes.
+- A node is requested while runs are waiting and all nodes are busy, up to the maximum.
+  Idle nodes are released after 5 minutes. To keep the nodes full, set the maximum number
+  of concurrent jobs to the number of nodes times the CPUs per node.
 - The HyperQueue server runs in `my_run_dir/hq` and keeps running when dokan stops,
   so started runs continue and the next `submit` picks them up. dokan stops it when the
   calculation is done. To stop it by hand and release all nodes:

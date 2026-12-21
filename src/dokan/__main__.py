@@ -1168,7 +1168,7 @@ def main() -> None:
         except ValueError as err:
             console.print(f"failed to increase RLIMIT_NOFILE: {err}")
 
-        # > HyperQueue: start or reuse the run's hq server and its node queues
+        # > HyperQueue: start or reuse the run's hq server and its node queue
         if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
             hq_dir: Path = hq_server.server_dir(config.path)  # type: ignore[arg-type]
             # > all hq calls (also in the executors) reach the run's server
@@ -1177,7 +1177,7 @@ def main() -> None:
             sbatch_args, node_time = hq_server.parse_template(hq_template)
             try:
                 started: bool = hq_server.start(config.path)  # type: ignore[arg-type]
-                differ: list[str] = hq_server.add_queues(
+                differ: bool = hq_server.add_queue(
                     sbatch_args, node_time, config["exe"]["policy_settings"]["hyperqueue_max_nodes"]
                 )
             except RuntimeError as exc:
@@ -1185,7 +1185,7 @@ def main() -> None:
             console.print(f"hq server {'started' if started else 'running'} in {hq_dir}")
             if differ:
                 console.print(
-                    f"[yellow]hq node queues {', '.join(differ)} keep their old settings: "
+                    "[yellow]the hq node queue keeps its old settings: "
                     + "stop the hq server (see below) and submit again to use the current ones[/yellow]"
                 )
             console.print(

@@ -1,4 +1,4 @@
-"""HyperQueue server and node queues of a run
+"""HyperQueue server and node queue of a run
 
 The hq server runs detached in `<run>/hq` and outlives dokan, so runs continue
 when dokan stops; the next `submit` reuses it. Every compute node is a 1-node
@@ -15,11 +15,8 @@ from pathlib import Path
 
 from ..._types import GenericPath
 
-# > node queues: the first node serves any waiting run (e.g. warmup), more nodes
-# > only join while waiting runs keep at least half of a node busy
-QUEUE_FIRST: str = "dokan-first"
-QUEUE_MORE: str = "dokan-more"
-MIN_UTILIZATION: float = 0.5
+# > node queue: a node is requested while runs wait and all nodes are busy
+QUEUE: str = "dokan"
 IDLE_TIMEOUT: str = "5m"
 
 # > Slurm options that hq sets itself in its node jobs
@@ -83,32 +80,6 @@ def parse_template(path: GenericPath) -> tuple[list[str], int]:
     return sbatch_args, time_limit
 
 
-def node_cpus(sbatch_args: list[str]) -> int:
-    """CPUs per node in the partition of the node jobs, as Slurm counts them (the smallest if they differ)."""
-    partition: str | None = None
-    tokens = iter(sbatch_args)
-    for token in tokens:
-        option, value = _split_option(token)
-        if option in ("--partition", "-p"):
-            partition = value if value is not None else next(tokens, None)
-    cmd: list[str] = ["sinfo", "--noheader", "--format=%P %c"]
-    if partition:
-        cmd.append(f"--partition={partition}")
-    try:
-        sinfo = subprocess.run(cmd, capture_output=True, text=True)
-    except FileNotFoundError as exc:
-        raise RuntimeError("cannot read the CPUs per node: sinfo not found") from exc
-    cpus: list[int] = []
-    for line in sinfo.stdout.splitlines():
-        fields = line.split()
-        # > without --partition: the default partition, marked with "*"
-        if len(fields) == 2 and (partition or fields[0].endswith("*")) and (m := re.match(r"\d+", fields[1])):
-            cpus.append(int(m.group()))
-    if sinfo.returncode != 0 or not cpus:
-        raise RuntimeError(f"cannot read the CPUs per node from sinfo:\n{sinfo.stdout}{sinfo.stderr}")
-    return min(cpus)
-
-
 def _hq(*args: str, timeout: float | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["hq", *args], capture_output=True, text=True, timeout=timeout)
 
@@ -146,58 +117,45 @@ def start(run_path: GenericPath) -> bool:
     raise RuntimeError(f"hq server did not start, see {hq_dir / 'server.log'}")
 
 
-def _queue_differs(queue: dict, sbatch_args: list[str], time_limit: int, max_workers: int) -> bool:
+def _queue_differs(queue: dict, sbatch_args: list[str], time_limit: int, max_nodes: int) -> bool:
     try:
         return (
             queue["additional_args"] != sbatch_args
-            or int(queue["max_worker_count"]) != max_workers
+            or int(queue["max_worker_count"]) != max_nodes
             or abs(float(queue["timelimit"]) - time_limit) > 1
         )
     except (KeyError, TypeError, ValueError):
         return True
 
 
-def add_queues(sbatch_args: list[str], time_limit: int, max_nodes: int) -> list[str]:
-    """Add the node queues that the server does not have yet.
+def add_queue(sbatch_args: list[str], time_limit: int, max_nodes: int) -> bool:
+    """Add the node queue unless the server has it already.
 
-    Returns the names of existing queues with other settings than the current ones.
+    Returns True if the existing queue has other settings than the current ones.
     """
     alloc_list = _hq("--output-mode=json", "alloc", "list")
     if alloc_list.returncode != 0:
         raise RuntimeError(f"hq alloc list failed:\n{alloc_list.stderr}")
-    queues: dict[str, dict] = {q["name"]: q for q in json.loads(alloc_list.stdout) if q.get("name")}
-
-    differ: list[str] = []
-    for name, max_workers in [(QUEUE_FIRST, 1), (QUEUE_MORE, max_nodes - 1)]:
-        if name in queues:
-            if _queue_differs(queues[name], sbatch_args, time_limit, max_workers):
-                differ.append(name)
-            continue
-        if max_workers < 1:
-            continue
-        extra: list[str] = []
-        if name == QUEUE_MORE:
-            # > a queue learns the node size only from its own nodes: without --cpus,
-            # > min-utilization keeps this queue from ever starting its first node
-            extra = [f"--min-utilization={MIN_UTILIZATION}", f"--cpus={node_cpus(sbatch_args)}"]
-        alloc_add = _hq(
-            "alloc",
-            "add",
-            "slurm",
-            f"--name={name}",
-            f"--time-limit={time_limit}s",
-            f"--max-worker-count={max_workers}",
-            f"--backlog={max_workers}",
-            f"--idle-timeout={IDLE_TIMEOUT}",
-            # > a worker that loses the server stops its runs: a restarted server runs them again
-            "--on-server-lost=stop",
-            *extra,
-            "--",
-            *sbatch_args,
-        )
-        if alloc_add.returncode != 0:
-            raise RuntimeError(f"hq could not add the node queue {name}:\n{alloc_add.stderr}")
-    return differ
+    for queue in json.loads(alloc_list.stdout):
+        if queue.get("name") == QUEUE:
+            return _queue_differs(queue, sbatch_args, time_limit, max_nodes)
+    alloc_add = _hq(
+        "alloc",
+        "add",
+        "slurm",
+        f"--name={QUEUE}",
+        f"--time-limit={time_limit}s",
+        f"--max-worker-count={max_nodes}",
+        f"--backlog={max_nodes}",
+        f"--idle-timeout={IDLE_TIMEOUT}",
+        # > a worker that loses the server stops its runs: a restarted server runs them again
+        "--on-server-lost=stop",
+        "--",
+        *sbatch_args,
+    )
+    if alloc_add.returncode != 0:
+        raise RuntimeError(f"hq could not add the node queue:\n{alloc_add.stderr}")
+    return False
 
 
 def stop(run_path: GenericPath) -> None:
