@@ -107,7 +107,7 @@ nodes with single-core runs. Requires `hq` in your `PATH`.
 
 ```shell
 nnlojet-run config my_run_dir   # policy "hyperqueue"; asks the maximum number of nodes used at once
-nnlojet-run submit my_run_dir   # e.g. on a login node, inside tmux
+nnlojet-run submit my_run_dir   # on a login node; keep the window open (or use tmux/screen)
 ```
 - Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
   `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
