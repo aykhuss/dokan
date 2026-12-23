@@ -110,9 +110,11 @@ nnlojet-run config my_run_dir   # policy "hyperqueue"; asks the maximum number o
 nnlojet-run submit my_run_dir   # on a login node; keep the window open (or use tmux/screen)
 ```
 - Warmup runs use the threads per warmup run (`warmup.ncores`), production runs
-  `production.ncores` (default 1). More than 1 thread needs NNLOJET built with
-  `-DOPENMP=ON`, and a run asking for more CPUs than a node has never starts.
+  `production.ncores` (default 1). A run asking for more CPUs than a node has never starts.
   Threads help most in the warmup, where few runs would otherwise leave the node idle.
+- With more than 1 thread, `config` also asks for an NNLOJET executable for warmup runs
+  (`exe.warmup_path`), built with `-DOPENMP=ON` from the same source. All other runs keep
+  the normal executable: an OpenMP build is slower on a single thread.
 - Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
   `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
   Edit these lines to your needs.

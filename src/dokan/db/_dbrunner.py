@@ -157,6 +157,8 @@ class DBRunner(DBTask):
         # > filesystem work: no DB session held
         # > populate ExeData with all necessary information for the Executor
         exe_data["exe"] = self.config["exe"]["path"]
+        if self.mode == ExecutionMode.WARMUP and self.config["exe"].get("warmup_path"):
+            exe_data["exe"] = self.config["exe"]["warmup_path"]
         exe_data["mode"] = self.mode
         exe_data["policy"] = self.policy
         exe_data["part_id"] = self.part_id

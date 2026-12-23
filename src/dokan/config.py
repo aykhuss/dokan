@@ -29,6 +29,7 @@ _default_config: Path = Path(__file__).parent.resolve() / "config.json"
 _schema: dict = {
     "exe": {
         "path": str,  # absolute path to NNLOJET
+        "warmup_path": str,  # optional: absolute path to NNLOJET for warmup runs (e.g. built with OpenMP)
         "policy": ExecutionPolicy,  # (local, htcondor, slurm, ...)
         "policy_settings": {
             # --- LOCAL

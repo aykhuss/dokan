@@ -277,7 +277,7 @@ def _configure_exe_template(config: Config, console: Console) -> None:
 
 
 def _configure_hq(config: Config, console: Console) -> None:
-    """Prompt for the maximum number of nodes and the threads per warmup run (HyperQueue policy)."""
+    """Prompt for the maximum number of nodes, the threads per warmup run and its executable (HyperQueue)."""
 
     def ask_positive(question: str, default: int) -> int:
         while True:
@@ -295,6 +295,24 @@ def _configure_hq(config: Config, console: Console) -> None:
         "threads per warmup run (more than 1 needs NNLOJET built with OpenMP)", config["warmup"]["ncores"]
     )
     console.print(f"[dim]warmup ncores = {config['warmup']['ncores']!r}[/dim]")
+
+    # > warmup runs with threads use their own executable, all other runs the normal one
+    if config["warmup"]["ncores"] == 1:
+        if config["exe"].pop("warmup_path", None):
+            console.print("[dim]warmup runs use the normal NNLOJET executable[/dim]")
+        return
+    while True:
+        path_exe = Path(
+            Prompt.ask(
+                "NNLOJET executable for warmup runs (built with OpenMP from the same source)",
+                default=config["exe"].get("warmup_path", config["exe"]["path"]),
+            )
+        )
+        if path_exe.is_file() and os.access(path_exe, os.X_OK):
+            break
+        console.print(f"invalid executable {path_exe}")
+    config["exe"]["warmup_path"] = str(path_exe.absolute())
+    console.print(f"[dim]warmup_path = {config['exe']['warmup_path']!r}[/dim]")
 
 
 def main() -> None:
@@ -898,6 +916,8 @@ def main() -> None:
                         + f"missing: {', '.join(missing)}\n"
                         + f'set it up with "nnlojet-run config {args.run_path}" first'
                     )
+                if (warmup_exe := config["exe"].get("warmup_path")) and not os.access(warmup_exe, os.X_OK):
+                    sys.exit(f"invalid executable for warmup runs: {warmup_exe}")
                 exe_cls = Executor.get_cls(config["exe"]["policy"])
                 if exe_cls.template_fields:
                     policy_name: str = str(config["exe"]["policy"]).lower()
