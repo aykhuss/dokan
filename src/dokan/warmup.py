@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from enum import IntFlag, auto
 
 from ._types import JobSize
+from .exe import ExecutionPolicy
 
 
 class WarmupFlag(IntFlag):
@@ -123,16 +124,22 @@ class PreProductionSettings:
     penalty_wrt_warmup: float
     target_rel_acc: float
     job_max_runtime: float
+    warmup_threads: float = 1.0  # threads of a warmup run per thread of a production run
 
     @classmethod
     def from_config(cls, config: dict) -> "PreProductionSettings":
         production: dict = config["production"]
         run: dict = config["run"]
+        # > only the hyperqueue policy gives warmup and production runs their own thread counts
+        warmup_threads: float = 1.0
+        if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+            warmup_threads = config["warmup"]["ncores"] / production["ncores"]
         return cls(
             start=JobSize(ncall=production["ncall_start"], niter=production["niter"]),
             penalty_wrt_warmup=production["penalty_wrt_warmup"],
             target_rel_acc=run["target_rel_acc"],
             job_max_runtime=run["job_max_runtime"],
+            warmup_threads=warmup_threads,
         )
 
 
@@ -252,7 +259,8 @@ def size_preproduction(last_warmup: WarmupJobQC, settings: PreProductionSettings
 
     The statistics estimate targets `penalty_wrt_warmup * job_max_runtime`
     (runtime penalty warmup -> production), capped by the statistics needed
-    to reach the target accuracy, and floored at `ncall_start`.
+    to reach the target accuracy, and floored at `ncall_start`.  The warmup
+    runtime is scaled by `warmup_threads` to the threads of a production run.
     """
     if last_warmup.elapsed_time <= 0.0:
         # > broken/missing runtime metadata (e.g. a log without an "Elapsed time" line):
@@ -265,8 +273,9 @@ def size_preproduction(last_warmup: WarmupJobQC, settings: PreProductionSettings
             ),
         )
 
+    warmup_time: float = last_warmup.elapsed_time * settings.warmup_threads
     PP_ntot: int = last_warmup.size.ntot * int(
-        settings.penalty_wrt_warmup * settings.job_max_runtime / last_warmup.elapsed_time
+        settings.penalty_wrt_warmup * settings.job_max_runtime / warmup_time
     )
     if last_warmup.result != 0.0 and last_warmup.error != 0.0:
         PP_ntot_acc: int = last_warmup.size.ntot * int(

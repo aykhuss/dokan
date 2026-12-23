@@ -276,18 +276,25 @@ def _configure_exe_template(config: Config, console: Console) -> None:
     console.print("please edit this file to your needs")
 
 
-def _configure_hq_max_nodes(config: Config, console: Console) -> None:
-    """Prompt for the maximum number of nodes that the HyperQueue policy uses at once."""
+def _configure_hq(config: Config, console: Console) -> None:
+    """Prompt for the maximum number of nodes and the threads per warmup run (HyperQueue policy)."""
+
+    def ask_positive(question: str, default: int) -> int:
+        while True:
+            value: int = IntPrompt.ask(question, default=default)
+            if value >= 1:
+                return value
+            console.print("please enter a positive value")
+
     settings: dict = config["exe"]["policy_settings"]
-    while True:
-        max_nodes: int = IntPrompt.ask(
-            "maximum number of nodes used at once", default=settings.get("hyperqueue_max_nodes", 1)
-        )
-        if max_nodes >= 1:
-            break
-        console.print("please enter a positive value")
-    settings["hyperqueue_max_nodes"] = max_nodes
-    console.print(f"[dim]max_nodes = {max_nodes!r}[/dim]")
+    settings["hyperqueue_max_nodes"] = ask_positive(
+        "maximum number of nodes used at once", settings.get("hyperqueue_max_nodes", 1)
+    )
+    console.print(f"[dim]max_nodes = {settings['hyperqueue_max_nodes']!r}[/dim]")
+    config["warmup"]["ncores"] = ask_positive(
+        "threads per warmup run (more than 1 needs NNLOJET built with OpenMP)", config["warmup"]["ncores"]
+    )
+    console.print(f"[dim]warmup ncores = {config['warmup']['ncores']!r}[/dim]")
 
 
 def main() -> None:
@@ -816,7 +823,7 @@ def main() -> None:
         # > executor templates
         _configure_exe_template(config, console)
         if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
-            _configure_hq_max_nodes(config, console)
+            _configure_hq(config, console)
 
         config.write()
 

@@ -168,6 +168,10 @@ class DBRunner(DBTask):
                 exe_data["policy_settings"][k] = str(self._local(v).absolute())
             else:
                 exe_data["policy_settings"][k] = v
+        # > hyperqueue: threads per run from the warmup or production settings
+        if self.policy == ExecutionPolicy.HYPERQUEUE:
+            mode_settings: str = "warmup" if self.mode == ExecutionMode.WARMUP else "production"
+            exe_data["policy_settings"]["hyperqueue_ncores"] = self.config[mode_settings]["ncores"]
         exe_data["ncall"] = self.ncall
         exe_data["niter"] = self.niter
 

@@ -48,7 +48,6 @@ _schema: dict = {
             "slurm_njobs_per_node": int,
             # --- HYPERQUEUE
             "hyperqueue_template": str,
-            "hyperqueue_ncores": int,
             "hyperqueue_nretry": int,
             "hyperqueue_retry_delay": float,
             "hyperqueue_poll_time": float,
