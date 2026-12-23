@@ -115,6 +115,8 @@ nnlojet-run submit my_run_dir   # on a login node; keep the window open (or use 
 - With more than 1 thread, `config` also asks for an NNLOJET executable for warmup runs
   (`exe.warmup_path`), built with `-DOPENMP=ON` from the same source. All other runs keep
   the normal executable: an OpenMP build is slower on a single thread.
+- The threads per warmup run can be changed with `config` between submits, also in an
+  existing run folder: earlier warmup runs keep counting with the threads they used.
 - Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
   `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
   Edit these lines to your needs.

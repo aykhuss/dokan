@@ -40,6 +40,13 @@ class WarmupFlag(IntFlag):
 _NO_FLAGS: WarmupFlag = WarmupFlag(0)
 
 
+def run_threads(config: dict, mode: str) -> int:
+    """Threads of a new run in `mode` ("warmup" or "production"): only hyperqueue uses `ncores`."""
+    if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
+        return config[mode]["ncores"]
+    return 1
+
+
 @dataclass(frozen=True)
 class WarmupJobQC:
     """The QC-relevant numbers of one successfully terminated warmup job."""
@@ -50,9 +57,10 @@ class WarmupJobQC:
     error: float
     chi2dof: float
     id: int = 0
+    threads: int = 1  # threads the run used
 
     @classmethod
-    def from_row(cls, row) -> "WarmupJobQC":
+    def from_row(cls, row, threads: int = 1) -> "WarmupJobQC":
         """Build from any object carrying the QC fields (e.g. a `Job` DB row)."""
         return cls(
             size=JobSize(ncall=row.ncall, niter=row.niter),
@@ -61,6 +69,7 @@ class WarmupJobQC:
             error=row.error,
             chi2dof=row.chi2dof,
             id=row.id,
+            threads=threads,
         )
 
 
@@ -78,6 +87,7 @@ class WarmupSettingsQC:
     skip_qc: bool
     target_rel_acc: float
     job_max_runtime: float
+    threads: int = 1  # threads of the next warmup run
 
     @classmethod
     def from_config(cls, config: dict) -> "WarmupSettingsQC":
@@ -95,6 +105,7 @@ class WarmupSettingsQC:
             skip_qc=warmup.get("skip_qc", False),
             target_rel_acc=run["target_rel_acc"],
             job_max_runtime=run["job_max_runtime"],
+            threads=run_threads(config, "warmup"),
         )
 
 
@@ -124,22 +135,18 @@ class PreProductionSettings:
     penalty_wrt_warmup: float
     target_rel_acc: float
     job_max_runtime: float
-    warmup_threads: float = 1.0  # threads of a warmup run per thread of a production run
+    threads: int = 1  # threads of a production run
 
     @classmethod
     def from_config(cls, config: dict) -> "PreProductionSettings":
         production: dict = config["production"]
         run: dict = config["run"]
-        # > only the hyperqueue policy gives warmup and production runs their own thread counts
-        warmup_threads: float = 1.0
-        if config["exe"]["policy"] == ExecutionPolicy.HYPERQUEUE:
-            warmup_threads = config["warmup"]["ncores"] / production["ncores"]
         return cls(
             start=JobSize(ncall=production["ncall_start"], niter=production["niter"]),
             penalty_wrt_warmup=production["penalty_wrt_warmup"],
             target_rel_acc=run["target_rel_acc"],
             job_max_runtime=run["job_max_runtime"],
-            warmup_threads=warmup_threads,
+            threads=run_threads(config, "production"),
         )
 
 
@@ -207,7 +214,9 @@ def assess_warmup(
     NW_ncall: int = int(LW.size.ncall * settings.fac_increment)
     NW_niter: int = LW.size.niter
     NW_ntot: int = NW_ncall * NW_niter
-    NW_time_estimate: float = LW.elapsed_time * float(NW_ntot) / float(LW.size.ntot)
+    # > runtime of the last warmup scaled to the threads of the next one
+    LW_time: float = LW.elapsed_time * LW.threads / settings.threads
+    NW_time_estimate: float = LW_time * float(NW_ntot) / float(LW.size.ntot)
     # > try to accommodate runtime limit by reducing iterations
     if NW_time_estimate > settings.job_max_runtime:
         NW_niter = int(NW_niter * settings.job_max_runtime / NW_time_estimate)
@@ -260,7 +269,8 @@ def size_preproduction(last_warmup: WarmupJobQC, settings: PreProductionSettings
     The statistics estimate targets `penalty_wrt_warmup * job_max_runtime`
     (runtime penalty warmup -> production), capped by the statistics needed
     to reach the target accuracy, and floored at `ncall_start`.  The warmup
-    runtime is scaled by `warmup_threads` to the threads of a production run.
+    runtime is scaled from the threads of the warmup run to those of a
+    production run.
     """
     if last_warmup.elapsed_time <= 0.0:
         # > broken/missing runtime metadata (e.g. a log without an "Elapsed time" line):
@@ -273,7 +283,7 @@ def size_preproduction(last_warmup: WarmupJobQC, settings: PreProductionSettings
             ),
         )
 
-    warmup_time: float = last_warmup.elapsed_time * settings.warmup_threads
+    warmup_time: float = last_warmup.elapsed_time * last_warmup.threads / settings.threads
     PP_ntot: int = int(
         last_warmup.size.ntot * settings.penalty_wrt_warmup * settings.job_max_runtime / warmup_time
     )

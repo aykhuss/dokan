@@ -128,6 +128,12 @@ class PreProduction(DBTask):
         job_data: dict = exe_data.get("jobs", {}).get(job.id, {})
         return [it["error"] for it in job_data.get("iterations", [])]
 
+    def _warmup_qc(self, job: Job) -> WarmupJobQC:
+        # > threads the run used: only hyperqueue runs record them, all others used 1
+        exe_data: ExeData = ExeData(self._local(job.rel_path))
+        threads: int = exe_data.get("policy_settings", {}).get("hyperqueue_ncores", 1)
+        return WarmupJobQC.from_row(job, threads=threads)
+
     def _active_job_id(
         self,
         session: Session,
@@ -173,8 +179,12 @@ class PreProduction(DBTask):
     def _assess_warmup(self, session: Session) -> WarmupAssessmentQC:
         """Gather persisted warmup data and evaluate the pure QC decision."""
         past_warmups: list[Job] = self._successful_warmups(session)
+        past: list[WarmupJobQC] = [WarmupJobQC.from_row(job) for job in past_warmups]
+        if past:
+            # > only the runtime of the most recent warmup enters the assessment
+            past[0] = self._warmup_qc(past_warmups[0])
         return assess_warmup(
-            past=[WarmupJobQC.from_row(job) for job in past_warmups],
+            past=past,
             iteration_errors=lambda: self._iteration_errors(past_warmups[0]),
             settings=WarmupSettingsQC.from_config(self.config),
         )
@@ -241,7 +251,7 @@ class PreProduction(DBTask):
             past_warmups: list[Job] = self._successful_warmups(session)
             if not past_warmups:
                 raise RuntimeError(f"pre-production: no warmup found for {self.part_id}")
-            sizing = size_preproduction(WarmupJobQC.from_row(past_warmups[0]), settings)
+            sizing = size_preproduction(self._warmup_qc(past_warmups[0]), settings)
 
         if sizing.warning:
             self._logger(session, sizing.warning, level=LogLevel.WARN)
