@@ -1099,7 +1099,11 @@ def main() -> None:
                 f"there are {len(resurrect_jobs)} [bold][green]ACTIVE[/green][/bold] jobs in the database"
             )
             if Confirm.ask("attempt to recover/restart them?", default=True):
-                pass
+                # > hq runs are tracked through the run's hq server, which only a hyperqueue submit starts
+                hq: ExecutionPolicy = ExecutionPolicy.HYPERQUEUE
+                hq_jobs: bool = any(job["policy"] == hq for job in resurrect_jobs.values())
+                if hq_jobs and config["exe"]["policy"] != hq:
+                    sys.exit("active hyperqueue jobs can only be recovered with --policy hyperqueue")
             elif Confirm.ask("remove them from the database?", default=False):
                 # > launch job deletion tasks
                 luigi_result = luigi.build(
