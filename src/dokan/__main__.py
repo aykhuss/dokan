@@ -51,6 +51,9 @@ from .runcard import Runcard, RuncardTemplate
 from .scheduler import WorkerSchedulerFactory
 from .util import parse_time_interval
 
+# > hyperqueue: minimum time in seconds that `job_max_runtime` stays below the time limit of a node
+HQ_NODE_TIME_MARGIN: int = 300
+
 
 def reset_and_exit(sig: int, frame) -> None:
     """Restore terminal cursor and exit on SIGINT."""
@@ -930,11 +933,12 @@ def main() -> None:
                     if shutil.which("hq") is None:
                         sys.exit("hyperqueue: the hq command is not in PATH")
                     _, node_time = hq_server.parse_template(config.path / template)  # type: ignore[operator]
-                    if config["run"]["job_max_runtime"] > node_time:
+                    # > a node has less than its full time left once its hq worker has started
+                    if config["run"]["job_max_runtime"] > node_time - HQ_NODE_TIME_MARGIN:
                         sys.exit(
-                            f"hyperqueue: job_max_runtime ({config['run']['job_max_runtime']}s) is longer "
-                            + f"than the time limit of a node ({node_time}s, --time in {template}): "
-                            + "no run could start"
+                            f"hyperqueue: job_max_runtime ({config['run']['job_max_runtime']}s) must be "
+                            + f"at least {HQ_NODE_TIME_MARGIN // 60} minutes shorter than the time limit "
+                            + f"of a node ({node_time}s, --time in {template}): otherwise no run could start"
                         )
             case "doctor":
                 # > no monitor needed for doctor
