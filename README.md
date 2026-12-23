@@ -120,6 +120,8 @@ nnlojet-run submit my_run_dir   # on a login node; keep the window open (or use 
 - Nodes are 1-node Slurm jobs that HyperQueue requests with the `#SBATCH` lines of
   `hyperqueue.template` in the run folder (account, partition, `--time` of a node, uenv).
   Edit these lines to your needs.
+- A run starts only on a node with at least `job_max_runtime` left and is stopped after
+  `job_max_runtime`, as with Slurm.
 - A node is requested while runs are waiting and all nodes are busy, up to the maximum.
   Idle nodes are released after 5 minutes. To keep the nodes full, set the maximum number
   of concurrent jobs to the number of nodes times the CPUs per node.

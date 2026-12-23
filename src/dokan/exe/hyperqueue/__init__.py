@@ -100,7 +100,7 @@ class HyperQueueExec(Executor):
         with open(self.hq_template) as t, open(self.file_sh, "w") as f:
             f.write(string.Template(t.read()).substitute(fields._asdict()))
 
-        # > tasks only start on workers with at least `max_runtime` left
+        # > tasks only start on workers with at least `max_runtime` left and stop after `max_runtime`
         hq_submit_cmd: list[str] = [
             "hq",
             "--output-mode=quiet",
@@ -109,6 +109,7 @@ class HyperQueueExec(Executor):
             "--array=" + ",".join(str(job["seed"]) for job in self.exe_data["jobs"].values()),
             f"--cpus={fields.ncores}",
             f"--time-request={int(settings['max_runtime'])}s",
+            f"--time-limit={int(settings['max_runtime'])}s",
             f"--cwd={fields.job_path}",
             "--stdout=%{CWD}/job.s%{TASK_ID}.out",
             "--stderr=%{CWD}/job.s%{TASK_ID}.err",
