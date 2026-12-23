@@ -274,12 +274,12 @@ def size_preproduction(last_warmup: WarmupJobQC, settings: PreProductionSettings
         )
 
     warmup_time: float = last_warmup.elapsed_time * settings.warmup_threads
-    PP_ntot: int = last_warmup.size.ntot * int(
-        settings.penalty_wrt_warmup * settings.job_max_runtime / warmup_time
+    PP_ntot: int = int(
+        last_warmup.size.ntot * settings.penalty_wrt_warmup * settings.job_max_runtime / warmup_time
     )
     if last_warmup.result != 0.0 and last_warmup.error != 0.0:
-        PP_ntot_acc: int = last_warmup.size.ntot * int(
-            (last_warmup.error / last_warmup.result / settings.target_rel_acc) ** 2
+        PP_ntot_acc: int = int(
+            last_warmup.size.ntot * (last_warmup.error / last_warmup.result / settings.target_rel_acc) ** 2
         )
         PP_ntot = min(PP_ntot, PP_ntot_acc)
     PP_ncall: int = int(PP_ntot) // settings.start.niter
